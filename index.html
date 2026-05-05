@@ -1,2349 +1,866 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AURA — Facial Intelligence</title>
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,200;0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
-
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --void: #03040a;
-    --deep: #07091a;
-    --surface: #0d1128;
-    --elevated: #121633;
-
-    /* Liquid glass vars */
-    --glass-tint: rgba(255, 255, 255, 0.055);
-    --glass-tint-strong: rgba(255, 255, 255, 0.1);
-    --glass-border: rgba(255, 255, 255, 0.12);
-    --glass-border-bright: rgba(255, 255, 255, 0.22);
-    --glass-shadow: rgba(0, 0, 0, 0.6);
-    --glass-specular: rgba(255, 255, 255, 0.08);
-    --glass-inner: rgba(255, 255, 255, 0.03);
-
-    /* Chroma */
-    --chroma-1: #5b8fff;
-    --chroma-2: #8b5cf6;
-    --chroma-3: #06d6a0;
-    --chroma-4: #f59e0b;
-    --chroma-danger: #f43f5e;
-
-    /* Typography */
-    --font-display: 'Cormorant Garamond', Georgia, serif;
-    --font-body: 'DM Sans', system-ui, sans-serif;
-    --font-mono: 'Space Mono', monospace;
-
-    /* Text */
-    --text-primary: rgba(235, 240, 255, 0.95);
-    --text-secondary: rgba(160, 175, 210, 0.8);
-    --text-tertiary: rgba(100, 120, 170, 0.7);
-    --text-accent: var(--chroma-1);
-
-    /* Radius */
-    --r-sm: 12px;
-    --r-md: 20px;
-    --r-lg: 28px;
-    --r-xl: 40px;
-    --r-pill: 999px;
-  }
-
-  html { scroll-behavior: smooth; }
-
-  body {
-    font-family: var(--font-body);
-    background: var(--void);
-    color: var(--text-primary);
-    min-height: 100vh;
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    cursor: none;
-  }
-
-  /* ── Custom Cursor ── */
-  #cursor {
-    position: fixed;
-    width: 8px;
-    height: 8px;
-    background: var(--chroma-1);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9999;
-    transform: translate(-50%, -50%);
-    transition: transform 0.05s linear;
-    mix-blend-mode: screen;
-  }
-  #cursor-ring {
-    position: fixed;
-    width: 36px;
-    height: 36px;
-    border: 1px solid rgba(91, 143, 255, 0.4);
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 9998;
-    transform: translate(-50%, -50%);
-    transition: width 0.3s ease, height 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
-    backdrop-filter: invert(0.05);
-  }
-  body:has(button:hover) #cursor-ring,
-  body:has(a:hover) #cursor-ring,
-  body:has(.interactive:hover) #cursor-ring {
-    width: 52px;
-    height: 52px;
-    border-color: rgba(91, 143, 255, 0.7);
-  }
-
-  /* ── Background Canvas ── */
-  #bg-canvas {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-  }
-
-  /* ── Grain Overlay ── */
-  .grain {
-    position: fixed;
-    inset: -200%;
-    width: 400%;
-    height: 400%;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-    opacity: 0.028;
-    pointer-events: none;
-    z-index: 1;
-    animation: grainShift 0.4s steps(1) infinite;
-  }
-  @keyframes grainShift {
-    0%  { transform: translate(0, 0); }
-    25% { transform: translate(-2%, -3%); }
-    50% { transform: translate(3%, 1%); }
-    75% { transform: translate(-1%, 4%); }
-    100%{ transform: translate(2%, -2%); }
-  }
-
-  /* ── iOS 26 Liquid Glass ── */
-  .liquid-glass {
-    background: var(--glass-tint);
-    backdrop-filter: blur(40px) saturate(180%) brightness(1.05);
-    -webkit-backdrop-filter: blur(40px) saturate(180%) brightness(1.05);
-    border: 1px solid var(--glass-border);
-    box-shadow:
-      0 1px 0 0 var(--glass-specular) inset,
-      0 -1px 0 0 rgba(0,0,0,0.3) inset,
-      0 20px 80px -10px var(--glass-shadow),
-      0 2px 4px 0 rgba(0,0,0,0.3);
-    position: relative;
-    overflow: hidden;
-  }
-
-  .liquid-glass::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      135deg,
-      rgba(255,255,255,0.08) 0%,
-      rgba(255,255,255,0.01) 40%,
-      transparent 60%,
-      rgba(0,0,0,0.05) 100%
-    );
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  .liquid-glass::after {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: 1;
-  }
-
-  .liquid-glass > * { position: relative; z-index: 2; }
-
-  /* Glass variants */
-  .glass-deep {
-    background: rgba(8, 10, 25, 0.55);
-    backdrop-filter: blur(60px) saturate(150%);
-    -webkit-backdrop-filter: blur(60px) saturate(150%);
-    border: 1px solid rgba(255,255,255,0.07);
-    box-shadow:
-      0 1px 0 rgba(255,255,255,0.06) inset,
-      0 40px 120px -20px rgba(0,0,0,0.8),
-      0 4px 12px rgba(0,0,0,0.4);
-  }
-
-  .glass-card {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    transition: all 0.4s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .glass-card:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(91, 143, 255, 0.3);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(91, 143, 255, 0.15);
-  }
-
-  /* Frosted inset badge */
-  .glass-badge {
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.15);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 1px 0 rgba(255,255,255,0.12) inset;
-  }
-
-  /* ── Navigation ── */
-  #navbar {
-    position: fixed;
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 100;
-    padding: 14px 28px;
-    border-radius: var(--r-pill);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 40px;
-    min-width: 600px;
-    max-width: calc(100vw - 40px);
-    transition: all 0.5s ease;
-  }
-
-  .nav-logo {
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 500;
-    letter-spacing: 0.15em;
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-  .nav-logo span {
-    color: var(--chroma-1);
-    font-style: italic;
-  }
-
-  .nav-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .nav-pill-btn {
-    padding: 8px 18px;
-    border-radius: var(--r-pill);
-    border: 1px solid var(--glass-border);
-    background: var(--glass-tint);
-    color: var(--text-secondary);
-    font-family: var(--font-body);
-    font-size: 0.8rem;
-    font-weight: 400;
-    letter-spacing: 0.05em;
-    cursor: none;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    backdrop-filter: blur(20px);
-  }
-  .nav-pill-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--glass-border-bright);
-    background: var(--glass-tint-strong);
-  }
-  .nav-pill-btn svg { width: 14px; height: 14px; }
-
-  .nav-cta {
-    padding: 8px 20px;
-    border-radius: var(--r-pill);
-    background: linear-gradient(135deg, var(--chroma-1), var(--chroma-2));
-    color: #fff;
-    font-size: 0.8rem;
-    font-weight: 500;
-    letter-spacing: 0.05em;
-    cursor: none;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    box-shadow: 0 4px 20px rgba(91, 143, 255, 0.35);
-  }
-  .nav-cta:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 30px rgba(91, 143, 255, 0.5);
-  }
-  .nav-cta svg { width: 14px; height: 14px; }
-
-  /* ── Upload Section ── */
-  #upload-section {
-    position: relative;
-    z-index: 10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 120px 24px 80px;
-  }
-
-  .hero-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 16px;
-    border-radius: var(--r-pill);
-    margin-bottom: 32px;
-    font-size: 0.72rem;
-    font-weight: 400;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    color: var(--chroma-1);
-  }
-  .hero-eyebrow .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--chroma-3);
-    box-shadow: 0 0 10px var(--chroma-3);
-    animation: pulse-dot 2s ease-in-out infinite;
-  }
-  @keyframes pulse-dot {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.4; transform: scale(0.7); }
-  }
-
-  .hero-title {
-    font-family: var(--font-display);
-    font-size: clamp(3rem, 8vw, 7.5rem);
-    font-weight: 300;
-    line-height: 0.92;
-    letter-spacing: -0.02em;
-    text-align: center;
-    color: var(--text-primary);
-    margin-bottom: 24px;
-  }
-  .hero-title em {
-    font-style: italic;
-    color: transparent;
-    -webkit-text-stroke: 1px rgba(91, 143, 255, 0.6);
-  }
-
-  .hero-sub {
-    font-family: var(--font-body);
-    font-size: 1rem;
-    font-weight: 300;
-    color: var(--text-secondary);
-    text-align: center;
-    max-width: 480px;
-    line-height: 1.7;
-    margin-bottom: 56px;
-    letter-spacing: 0.01em;
-  }
-
-  /* Upload Card */
-  .upload-card {
-    width: 100%;
-    max-width: 640px;
-    border-radius: var(--r-xl);
-    padding: 6px;
-    position: relative;
-  }
-
-  .upload-card-inner {
-    border-radius: calc(var(--r-xl) - 6px);
-    padding: 56px 48px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 24px;
-    background: rgba(255,255,255,0.025);
-    border: 1px dashed rgba(255, 255, 255, 0.15);
-    transition: all 0.4s ease;
-    cursor: none;
-    position: relative;
-    overflow: hidden;
-  }
-  .upload-card-inner.dragover {
-    border-color: rgba(91, 143, 255, 0.6);
-    background: rgba(91, 143, 255, 0.05);
-  }
-  .upload-card-inner::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(ellipse at 50% 0%, rgba(91, 143, 255, 0.08) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  .upload-icon-wrap {
-    width: 88px;
-    height: 88px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    flex-shrink: 0;
-  }
-  .upload-icon-wrap svg {
-    width: 36px;
-    height: 36px;
-    color: var(--chroma-1);
-    position: relative;
-    z-index: 1;
-  }
-  .upload-icon-ring {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(91, 143, 255, 0.3);
-    animation: icon-ring 3s ease-in-out infinite;
-  }
-  .upload-icon-ring:nth-child(2) {
-    inset: -8px;
-    border-color: rgba(91, 143, 255, 0.15);
-    animation-delay: 0.5s;
-  }
-  .upload-icon-ring:nth-child(3) {
-    inset: -18px;
-    border-color: rgba(91, 143, 255, 0.07);
-    animation-delay: 1s;
-  }
-  @keyframes icon-ring {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.04); opacity: 0.7; }
-  }
-
-  .upload-label-main {
-    font-family: var(--font-display);
-    font-size: 1.6rem;
-    font-weight: 400;
-    color: var(--text-primary);
-    letter-spacing: 0.01em;
-  }
-  .upload-label-sub {
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.05em;
-  }
-
-  .upload-btn {
-    padding: 12px 32px;
-    border-radius: var(--r-pill);
-    background: linear-gradient(135deg, var(--chroma-1) 0%, var(--chroma-2) 100%);
-    color: #fff;
-    font-family: var(--font-body);
-    font-size: 0.85rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    cursor: none;
-    border: none;
-    outline: none;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 24px rgba(91, 143, 255, 0.35), 0 1px 0 rgba(255,255,255,0.15) inset;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
-  .upload-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 36px rgba(91, 143, 255, 0.5), 0 1px 0 rgba(255,255,255,0.2) inset;
-  }
-  .upload-btn svg { width: 15px; height: 15px; }
-
-  .upload-specs {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    margin-top: 4px;
-  }
-  .upload-spec-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.72rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.04em;
-  }
-  .upload-spec-item svg { width: 12px; height: 12px; }
-
-  /* ── Analyzing Overlay ── */
-  #analyzing-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 200;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 32px;
-    background: rgba(3, 4, 10, 0.85);
-    backdrop-filter: blur(20px);
-  }
-
-  .scan-container {
-    position: relative;
-    width: 180px;
-    height: 180px;
-  }
-  .scan-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: var(--r-lg);
-    filter: grayscale(0.6) brightness(0.8);
-  }
-  .scan-border {
-    position: absolute;
-    inset: 0;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--chroma-1);
-    box-shadow: 0 0 30px rgba(91, 143, 255, 0.4), inset 0 0 30px rgba(91, 143, 255, 0.05);
-  }
-  .scan-corner {
-    position: absolute;
-    width: 20px;
-    height: 20px;
-    border-color: var(--chroma-1);
-    border-style: solid;
-    border-width: 0;
-  }
-  .scan-corner.tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-radius: 4px 0 0 0; }
-  .scan-corner.tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; border-radius: 0 4px 0 0; }
-  .scan-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; border-radius: 0 0 0 4px; }
-  .scan-corner.br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-radius: 0 0 4px 0; }
-  .scan-line {
-    position: absolute;
-    left: 0; right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--chroma-1), transparent);
-    box-shadow: 0 0 12px var(--chroma-1);
-    animation: scanning 2s ease-in-out infinite;
-  }
-  @keyframes scanning {
-    0% { top: 0; opacity: 0; }
-    10% { opacity: 1; }
-    90% { opacity: 1; }
-    100% { top: 100%; opacity: 0; }
-  }
-
-  .scan-dots {
-    display: flex;
-    gap: 8px;
-  }
-  .scan-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: rgba(91, 143, 255, 0.3);
-    animation: scan-dot-pulse 1.2s ease-in-out infinite;
-  }
-  .scan-dot:nth-child(2) { animation-delay: 0.2s; }
-  .scan-dot:nth-child(3) { animation-delay: 0.4s; }
-  @keyframes scan-dot-pulse {
-    0%, 100% { background: rgba(91, 143, 255, 0.3); transform: scale(1); }
-    50% { background: var(--chroma-1); transform: scale(1.4); }
-  }
-
-  .scan-status {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    letter-spacing: 0.1em;
-    text-align: center;
-  }
-  .scan-status strong {
-    color: var(--chroma-1);
-    display: block;
-    font-size: 0.85rem;
-    margin-bottom: 6px;
-    letter-spacing: 0.15em;
-  }
-
-  .scan-progress-bar {
-    width: 240px;
-    height: 1px;
-    background: rgba(255,255,255,0.08);
-    border-radius: 1px;
-    overflow: hidden;
-    position: relative;
-  }
-  .scan-progress-fill {
-    position: absolute;
-    top: 0; left: 0;
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, transparent, var(--chroma-1), var(--chroma-2));
-    transition: width 0.3s ease;
-    box-shadow: 2px 0 10px var(--chroma-1);
-  }
-
-  /* ── Dashboard ── */
-  #dashboard-section {
-    position: relative;
-    z-index: 10;
-    padding: 100px 24px 80px;
-    max-width: 1400px;
-    margin: 0 auto;
-    display: none;
-  }
-
-  /* Report header */
-  .report-header {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: end;
-    gap: 24px;
-    margin-bottom: 48px;
-  }
-  .report-title {
-    font-family: var(--font-display);
-    font-size: clamp(2.5rem, 5vw, 4.5rem);
-    font-weight: 300;
-    line-height: 1;
-    letter-spacing: -0.02em;
-  }
-  .report-title em {
-    font-style: italic;
-    color: var(--chroma-1);
-  }
-  .report-meta {
-    text-align: right;
-  }
-  .report-id {
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.12em;
-    margin-bottom: 4px;
-  }
-  .report-timestamp {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-  }
-
-  /* Dashboard grid */
-  .dashboard-grid {
-    display: grid;
-    grid-template-columns: 320px 1fr;
-    grid-template-rows: auto;
-    gap: 16px;
-  }
-
-  .col-left {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .col-right {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  /* Subject card */
-  .subject-card {
-    border-radius: var(--r-lg);
-    overflow: hidden;
-  }
-  .subject-image-wrap {
-    aspect-ratio: 3/4;
-    position: relative;
-    overflow: hidden;
-  }
-  .subject-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 8s ease;
-  }
-  .subject-card:hover .subject-image {
-    transform: scale(1.03);
-  }
-  .subject-image-overlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      to bottom,
-      transparent 50%,
-      rgba(3, 4, 10, 0.9) 100%
-    );
-    pointer-events: none;
-  }
-  .subject-image-grid {
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(91, 143, 255, 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(91, 143, 255, 0.06) 1px, transparent 1px);
-    background-size: 40px 40px;
-    pointer-events: none;
-    opacity: 0.5;
-  }
-  .subject-label {
-    position: absolute;
-    bottom: 20px;
-    left: 20px;
-    right: 20px;
-  }
-  .subject-name {
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.18em;
-    color: var(--text-tertiary);
-    margin-bottom: 4px;
-  }
-  .subject-tier {
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-    color: var(--text-primary);
-    letter-spacing: 0.02em;
-  }
-
-  /* Score ring card */
-  .score-card {
-    padding: 32px;
-    border-radius: var(--r-lg);
-    display: flex;
-    align-items: center;
-    gap: 28px;
-    position: relative;
-    overflow: hidden;
-  }
-  .score-card::before {
-    content: '';
-    position: absolute;
-    top: -60px;
-    right: -60px;
-    width: 200px;
-    height: 200px;
-    background: radial-gradient(circle, rgba(91, 143, 255, 0.15), transparent 70%);
-    pointer-events: none;
-  }
-
-  .score-ring-wrap {
-    position: relative;
-    width: 110px;
-    height: 110px;
-    flex-shrink: 0;
-  }
-  .score-ring-wrap svg {
-    transform: rotate(-90deg);
-    width: 110px;
-    height: 110px;
-  }
-  .ring-bg {
-    fill: none;
-    stroke: rgba(255,255,255,0.05);
-    stroke-width: 3;
-  }
-  .ring-fill {
-    fill: none;
-    stroke-width: 3;
-    stroke-linecap: round;
-    stroke: url(#ringGrad);
-    stroke-dasharray: 283;
-    stroke-dashoffset: 283;
-    filter: drop-shadow(0 0 6px rgba(91, 143, 255, 0.6));
-    transition: stroke-dashoffset 2s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .score-center {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-  }
-  .score-number {
-    font-family: var(--font-display);
-    font-size: 2.2rem;
-    font-weight: 300;
-    line-height: 1;
-    color: var(--text-primary);
-  }
-  .score-denom {
-    font-family: var(--font-mono);
-    font-size: 0.58rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.1em;
-    margin-top: 2px;
-  }
-
-  .score-info {
-    flex: 1;
-  }
-  .score-label {
-    font-size: 0.7rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-    margin-bottom: 8px;
-  }
-  .score-tier-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 14px;
-    border-radius: var(--r-pill);
-    font-size: 0.78rem;
-    font-weight: 400;
-    letter-spacing: 0.06em;
-    color: var(--chroma-1);
-    background: rgba(91, 143, 255, 0.1);
-    border: 1px solid rgba(91, 143, 255, 0.25);
-    margin-bottom: 16px;
-  }
-  .score-breakdown {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .score-sub {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.72rem;
-    color: var(--text-tertiary);
-  }
-  .score-sub span:last-child {
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-    font-family: var(--font-mono);
-  }
-
-  /* Stats row */
-  .stats-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-  }
-  .stat-card {
-    padding: 20px;
-    border-radius: var(--r-md);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
-  }
-  .stat-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(91, 143, 255, 0.1);
-    border: 1px solid rgba(91, 143, 255, 0.15);
-  }
-  .stat-icon svg { width: 16px; height: 16px; color: var(--chroma-1); }
-  .stat-label {
-    font-size: 0.65rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-  .stat-value {
-    font-family: var(--font-display);
-    font-size: 1.4rem;
-    font-weight: 400;
-    color: var(--text-primary);
-    line-height: 1;
-  }
-  .stat-sub {
-    font-size: 0.68rem;
-    color: var(--text-tertiary);
-  }
-
-  /* Metrics panel */
-  .metrics-panel {
-    padding: 32px;
-    border-radius: var(--r-lg);
-    flex: 1;
-  }
-  .panel-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 28px;
-  }
-  .panel-title-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(91, 143, 255, 0.1);
-    border: 1px solid rgba(91, 143, 255, 0.2);
-  }
-  .panel-title-icon svg { width: 15px; height: 15px; color: var(--chroma-1); }
-  .panel-title h3 {
-    font-family: var(--font-display);
-    font-size: 1.3rem;
-    font-weight: 400;
-    letter-spacing: 0.02em;
-  }
-  .panel-title .panel-count {
-    margin-left: auto;
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.08em;
-  }
-
-  .metrics-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-
-  .metric-item {
-    padding: 16px;
-    border-radius: var(--r-sm);
-    background: rgba(255,255,255,0.025);
-    border: 1px solid rgba(255,255,255,0.05);
-    transition: all 0.3s ease;
-  }
-  .metric-item:hover {
-    background: rgba(255,255,255,0.04);
-    border-color: rgba(91, 143, 255, 0.2);
-  }
-  .metric-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-  }
-  .metric-name {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    letter-spacing: 0.03em;
-  }
-  .metric-score {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: var(--text-primary);
-    font-weight: 700;
-  }
-  .metric-score.high { color: var(--chroma-3); }
-  .metric-score.mid { color: var(--chroma-1); }
-  .metric-score.low { color: var(--chroma-4); }
-
-  .progress-track {
-    height: 3px;
-    background: rgba(255,255,255,0.05);
-    border-radius: 3px;
-    overflow: hidden;
-    position: relative;
-  }
-  .progress-fill {
-    position: absolute;
-    top: 0; left: 0;
-    height: 100%;
-    width: 0%;
-    border-radius: 3px;
-    transition: width 1.5s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-
-  /* Gradient-coded progress fills */
-  .fill-excellent { background: linear-gradient(90deg, #06d6a0, #34d399); box-shadow: 0 0 8px rgba(6, 214, 160, 0.5); }
-  .fill-good { background: linear-gradient(90deg, var(--chroma-1), #7aa8ff); box-shadow: 0 0 8px rgba(91, 143, 255, 0.4); }
-  .fill-fair { background: linear-gradient(90deg, var(--chroma-4), #fbbf24); box-shadow: 0 0 8px rgba(245, 158, 11, 0.3); }
-
-  /* Insights column */
-  .insights-col {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .insight-card {
-    padding: 24px;
-    border-radius: var(--r-lg);
-    position: relative;
-    overflow: hidden;
-  }
-  .insight-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 18px;
-  }
-  .insight-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .insight-icon svg { width: 15px; height: 15px; }
-  .insight-icon.green { background: rgba(6, 214, 160, 0.1); border: 1px solid rgba(6, 214, 160, 0.2); color: var(--chroma-3); }
-  .insight-icon.amber { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2); color: var(--chroma-4); }
-  .insight-icon.blue { background: rgba(91, 143, 255, 0.1); border: 1px solid rgba(91, 143, 255, 0.2); color: var(--chroma-1); }
-  .insight-icon.purple { background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.2); color: var(--chroma-2); }
-
-  .insight-label {
-    font-family: var(--font-display);
-    font-size: 1rem;
-    font-weight: 400;
-    letter-spacing: 0.03em;
-  }
-
-  .insight-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .insight-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    line-height: 1.5;
-  }
-  .insight-list li .bullet {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    margin-top: 6px;
-    flex-shrink: 0;
-  }
-  .bullet.green { background: var(--chroma-3); }
-  .bullet.amber { background: var(--chroma-4); }
-  .bullet.blue { background: var(--chroma-1); }
-  .bullet.purple { background: var(--chroma-2); }
-
-  /* Narrative card */
-  .narrative-card {
-    padding: 32px;
-    border-radius: var(--r-lg);
-    position: relative;
-    overflow: hidden;
-  }
-  .narrative-card::before {
-    content: '';
-    position: absolute;
-    top: -40px;
-    left: -40px;
-    width: 250px;
-    height: 250px;
-    background: radial-gradient(circle, rgba(91, 143, 255, 0.08) 0%, transparent 70%);
-    pointer-events: none;
-  }
-  .narrative-quote-mark {
-    font-family: var(--font-display);
-    font-size: 6rem;
-    font-style: italic;
-    color: rgba(91, 143, 255, 0.12);
-    line-height: 0.7;
-    margin-bottom: 12px;
-    display: block;
-    position: relative;
-    z-index: 1;
-  }
-  .narrative-text {
-    font-family: var(--font-display);
-    font-size: 1.1rem;
-    font-weight: 300;
-    font-style: italic;
-    color: var(--text-secondary);
-    line-height: 1.8;
-    position: relative;
-    z-index: 1;
-  }
-  .narrative-attribution {
-    margin-top: 16px;
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    letter-spacing: 0.12em;
-    color: var(--text-tertiary);
-    position: relative;
-    z-index: 1;
-  }
-
-  /* Proportions card */
-  .proportions-card {
-    padding: 28px;
-    border-radius: var(--r-lg);
-  }
-  .proportion-item {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.04);
-  }
-  .proportion-item:last-child { border-bottom: none; }
-  .proportion-label {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    width: 130px;
-    flex-shrink: 0;
-  }
-  .proportion-bar-wrap {
-    flex: 1;
-    height: 2px;
-    background: rgba(255,255,255,0.05);
-    border-radius: 2px;
-    overflow: hidden;
-    position: relative;
-  }
-  .proportion-bar {
-    position: absolute;
-    top: 0; left: 0;
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, var(--chroma-1), var(--chroma-2));
-    border-radius: 2px;
-    transition: width 1.8s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .proportion-val {
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    color: var(--text-tertiary);
-    width: 50px;
-    text-align: right;
-    flex-shrink: 0;
-  }
-
-  /* Face shape card */
-  .shape-card {
-    padding: 24px;
-    border-radius: var(--r-lg);
-    display: flex;
-    align-items: center;
-    gap: 20px;
-  }
-  .shape-svg-wrap {
-    width: 90px;
-    height: 90px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .shape-svg-wrap svg {
-    width: 80px;
-    height: 80px;
-    color: var(--chroma-1);
-    filter: drop-shadow(0 0 12px rgba(91, 143, 255, 0.4));
-  }
-  .shape-info {
-    flex: 1;
-  }
-  .shape-name {
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-    margin-bottom: 6px;
-  }
-  .shape-desc {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-    line-height: 1.6;
-  }
-
-  /* Action bar */
-  .action-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 28px;
-    border-radius: var(--r-pill);
-    margin-top: 24px;
-  }
-  .action-bar-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 0.78rem;
-    color: var(--text-tertiary);
-    letter-spacing: 0.04em;
-  }
-  .action-bar-left svg { width: 14px; height: 14px; color: var(--chroma-3); }
-  .action-bar-actions {
-    display: flex;
-    gap: 10px;
-  }
-  .action-btn {
-    padding: 10px 22px;
-    border-radius: var(--r-pill);
-    font-size: 0.8rem;
-    letter-spacing: 0.05em;
-    cursor: none;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    border: none;
-    outline: none;
-  }
-  .action-btn svg { width: 14px; height: 14px; }
-  .action-btn-ghost {
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    color: var(--text-secondary);
-  }
-  .action-btn-ghost:hover {
-    background: rgba(255,255,255,0.08);
-    color: var(--text-primary);
-  }
-  .action-btn-primary {
-    background: linear-gradient(135deg, var(--chroma-1), var(--chroma-2));
-    color: #fff;
-    box-shadow: 0 4px 20px rgba(91, 143, 255, 0.3);
-  }
-  .action-btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 30px rgba(91, 143, 255, 0.5);
-  }
-
-  /* ── Hover shimmer effect ── */
-  @keyframes shimmer {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(100%); }
-  }
-  .shimmer-wrap {
-    overflow: hidden;
-    position: relative;
-  }
-  .shimmer-wrap:hover::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%);
-    animation: shimmer 0.8s ease;
-  }
-
-  /* ── Floating feature tags ── */
-  .feature-tags {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    justify-content: center;
-    margin-top: -8px;
-    margin-bottom: 40px;
-  }
-  .feature-tag {
-    padding: 5px 14px;
-    border-radius: var(--r-pill);
-    font-size: 0.7rem;
-    letter-spacing: 0.06em;
-    color: var(--text-tertiary);
-    border: 1px solid rgba(255,255,255,0.07);
-    background: rgba(255,255,255,0.03);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .feature-tag svg { width: 11px; height: 11px; }
-
-  /* ── Error state ── */
-  #error-banner {
-    display: none;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 20px;
-    border-radius: var(--r-md);
-    background: rgba(244, 63, 94, 0.08);
-    border: 1px solid rgba(244, 63, 94, 0.2);
-    font-size: 0.8rem;
-    color: #fb7185;
-    margin-top: 16px;
-    max-width: 640px;
-    text-align: left;
-  }
-  #error-banner svg { width: 15px; height: 15px; flex-shrink: 0; }
-
-  /* ── Responsive ── */
-  @media (max-width: 1024px) {
-    .dashboard-grid {
-      grid-template-columns: 1fr;
-    }
-    .col-left {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-    }
-    .subject-card {
-      grid-column: 1 / -1;
-    }
-  }
-  @media (max-width: 768px) {
-    #navbar { min-width: calc(100vw - 40px); gap: 20px; }
-    .col-left { grid-template-columns: 1fr; }
-    .stats-row { grid-template-columns: 1fr 1fr 1fr; }
-    .metrics-grid { grid-template-columns: 1fr; }
-    .report-header { grid-template-columns: 1fr; }
-    .report-meta { text-align: left; }
-    .upload-card-inner { padding: 40px 28px; }
-  }
-  @media (max-width: 480px) {
-    .stats-row { grid-template-columns: 1fr; }
-    .action-bar { flex-direction: column; gap: 14px; }
-  }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aura | AI Facial Beauty Analysis</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        :root {
+            /* Dark Theme (Default) */
+            --bg-base: #060913;
+            --glass-bg: rgba(20, 25, 40, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-highlight: rgba(255, 255, 255, 0.03);
+            --accent-main: #4F8CFF;
+            --accent-sec: #7AA2FF;
+            --accent-glow: rgba(79, 140, 255, 0.15);
+            --text-main: #E6ECFF;
+            --text-sec: #8A99C0;
+            --success: #34D399;
+            --warning: #FBBF24;
+            --panel-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+        }
+
+        [data-theme="light"] {
+            --bg-base: #E8EDF5;
+            --glass-bg: rgba(255, 255, 255, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.8);
+            --glass-highlight: rgba(255, 255, 255, 0.4);
+            --accent-main: #2563EB;
+            --accent-sec: #3B82F6;
+            --accent-glow: rgba(37, 99, 235, 0.15);
+            --text-main: #0F172A;
+            --text-sec: #475569;
+            --panel-shadow: 0 8px 32px 0 rgba(148, 163, 184, 0.2);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            overflow-x: hidden;
+            transition: background-color 0.5s ease;
+        }
+
+        /* 3D Background Canvas */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Glassmorphism Utilities */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(24px) saturate(150%);
+            -webkit-backdrop-filter: blur(24px) saturate(150%);
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--panel-shadow), inset 0 1px 0 var(--glass-highlight);
+            border-radius: 1.5rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.5s ease;
+        }
+
+        .glass-panel:hover {
+            box-shadow: var(--panel-shadow), inset 0 1px 0 var(--glass-highlight), 0 0 20px var(--accent-glow);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--glass-border);
+            border-radius: 1rem;
+            transition: all 0.3s ease;
+        }
+        
+        [data-theme="light"] .glass-card {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .glass-card:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.04);
+            border-color: var(--accent-sec);
+            box-shadow: 0 4px 20px var(--accent-glow);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--glass-border);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-sec);
+        }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed var(--glass-border);
+            transition: all 0.3s ease;
+        }
+        .upload-zone.dragover {
+            border-color: var(--accent-main);
+            background: var(--accent-glow);
+            transform: scale(1.02);
+        }
+
+        /* Progress Bars */
+        .progress-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 999px;
+            overflow: hidden;
+            height: 6px;
+            width: 100%;
+        }
+        [data-theme="light"] .progress-track {
+            background: rgba(0, 0, 0, 0.05);
+        }
+        
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--accent-main), var(--accent-sec));
+            border-radius: 999px;
+            box-shadow: 0 0 10px var(--accent-glow);
+            transition: background 0.3s ease;
+        }
+
+        /* Circular Progress Ring */
+        .circular-chart {
+            display: block;
+            margin: 0 auto;
+            max-width: 120px;
+            max-height: 120px;
+        }
+        .circle-bg {
+            fill: none;
+            stroke: var(--glass-border);
+            stroke-width: 3;
+        }
+        .circle {
+            fill: none;
+            stroke-width: 3;
+            stroke-linecap: round;
+            stroke: var(--accent-main);
+            stroke-dasharray: 100, 100;
+            stroke-dashoffset: 100;
+            filter: drop-shadow(0 0 4px var(--accent-glow));
+        }
+
+        /* Gradient Text */
+        .text-gradient {
+            background: linear-gradient(to right, var(--text-main), var(--accent-sec));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Buttons */
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-main), #3B82F6);
+            color: #ffffff;
+            box-shadow: 0 4px 15px var(--accent-glow);
+            transition: all 0.3s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 20px rgba(79, 140, 255, 0.4);
+        }
+
+        /* Loader */
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: var(--accent-main);
+            box-shadow: 0 0 15px var(--accent-main);
+            opacity: 0.5;
+            animation: scan 2s infinite linear;
+            display: none;
+        }
+
+        @keyframes scan {
+            0% { top: 0; opacity: 0; }
+            10% { opacity: 0.8; }
+            90% { opacity: 0.8; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        /* Hide elements for GSAP */
+        .gsap-hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+        
+        /* Export Mode Fixes */
+        .export-mode {
+            background: var(--bg-base) !important;
+        }
+        .export-mode .glass-panel {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            background: var(--bg-base) !important;
+            border: 1px solid var(--glass-border) !important;
+        }
+    </style>
 </head>
-<body>
+<body class="min-h-screen flex flex-col relative antialiased selection:bg-blue-500/30">
 
-<!-- SVG Gradient Defs -->
-<svg width="0" height="0" style="position:absolute">
-  <defs>
-    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#5b8fff"/>
-      <stop offset="100%" stop-color="#8b5cf6"/>
-    </linearGradient>
-  </defs>
-</svg>
+    <!-- 3D Background -->
+    <canvas id="bg-canvas"></canvas>
 
-<!-- Custom Cursor -->
-<div id="cursor"></div>
-<div id="cursor-ring"></div>
-
-<!-- Grain -->
-<div class="grain"></div>
-
-<!-- Background Canvas -->
-<canvas id="bg-canvas"></canvas>
-
-<!-- Navigation -->
-<nav id="navbar" class="liquid-glass">
-  <a href="#" class="nav-logo">AURA<span>.</span></a>
-
-  <div class="nav-actions">
-    <button class="nav-pill-btn interactive" id="theme-toggle-btn">
-      <svg id="theme-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-      Appearance
-    </button>
-    <button class="nav-pill-btn interactive" id="share-btn" style="display:none">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-      Share
-    </button>
-    <button class="nav-cta interactive" id="nav-analyze-btn">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
-      Analyze
-    </button>
-  </div>
-</nav>
-
-<!-- Upload Section -->
-<section id="upload-section">
-  <div class="hero-eyebrow glass-badge">
-    <div class="dot"></div>
-    Claude Vision AI — Facial Intelligence Platform
-  </div>
-
-  <h1 class="hero-title">
-    Your face,<br>
-    <em>decoded.</em>
-  </h1>
-
-  <p class="hero-sub">
-    Upload a portrait and receive a comprehensive, AI-generated beauty and structural analysis — powered by Claude's vision intelligence.
-  </p>
-
-  <div class="feature-tags">
-    <span class="feature-tag">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      Private & Secure
-    </span>
-    <span class="feature-tag">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      Real-time Analysis
-    </span>
-    <span class="feature-tag">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-      12 Metric Categories
-    </span>
-    <span class="feature-tag">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/><path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/><path d="M9.5 14c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5S8 21.33 8 20.5v-5c0-.83.67-1.5 1.5-1.5z"/><path d="M3.5 14H5v1.5c0 .83-.67 1.5-1.5 1.5S2 16.33 2 15.5 2.67 14 3.5 14z"/><path d="M14 14.5c0-.83.67-1.5 1.5-1.5h5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-5c-.83 0-1.5-.67-1.5-1.5z"/><path d="M15.5 9H14V7.5"/><path d="M10 9.5c0 .83-.67 1.5-1.5 1.5H3c-.83 0-1.5-.67-1.5-1.5S2.17 8 3 8h5.5c.83 0 1.5.67 1.5 1.5z"/></svg>
-      Golden Ratio Analysis
-    </span>
-  </div>
-
-  <input type="file" id="file-input" class="hidden" accept="image/jpeg,image/png,image/webp">
-
-  <div class="upload-card liquid-glass interactive" id="upload-card">
-    <div class="upload-card-inner" id="drop-zone">
-      <div class="upload-icon-wrap liquid-glass">
-        <div class="upload-icon-ring"></div>
-        <div class="upload-icon-ring"></div>
-        <div class="upload-icon-ring"></div>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-          <circle cx="12" cy="7" r="4"/>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-      </div>
-
-      <div class="text-center">
-        <div class="upload-label-main">Drop your portrait here</div>
-        <div class="upload-label-sub" style="margin-top:6px">or click to choose a file</div>
-      </div>
-
-      <button class="upload-btn interactive" id="upload-btn-trigger">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Choose Photo
-      </button>
-
-      <div class="upload-specs">
-        <div class="upload-spec-item">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          JPG, PNG, WEBP
-        </div>
-        <div class="upload-spec-item">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          Max 5MB
-        </div>
-        <div class="upload-spec-item">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Not stored
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="error-banner">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <span id="error-text">An error occurred during analysis.</span>
-  </div>
-</section>
-
-<!-- Analyzing Overlay -->
-<div id="analyzing-overlay">
-  <div class="scan-container">
-    <img id="preview-mini" src="" class="scan-image" alt="Preview">
-    <div class="scan-border"></div>
-    <div class="scan-corner tl"></div>
-    <div class="scan-corner tr"></div>
-    <div class="scan-corner bl"></div>
-    <div class="scan-corner br"></div>
-    <div class="scan-line"></div>
-  </div>
-
-  <div class="scan-status">
-    <strong id="scan-status-title">INITIALIZING ANALYSIS</strong>
-    <span id="scan-status-sub">Connecting to Claude Vision...</span>
-  </div>
-
-  <div class="scan-progress-bar">
-    <div class="scan-progress-fill" id="scan-progress"></div>
-  </div>
-
-  <div class="scan-dots">
-    <div class="scan-dot"></div>
-    <div class="scan-dot"></div>
-    <div class="scan-dot"></div>
-  </div>
-</div>
-
-<!-- Dashboard Section -->
-<section id="dashboard-section">
-
-  <div class="report-header">
-    <div>
-      <div style="font-family:var(--font-mono);font-size:0.65rem;letter-spacing:0.15em;color:var(--text-tertiary);margin-bottom:10px;text-transform:uppercase">
-        Facial Intelligence Report
-      </div>
-      <h1 class="report-title">
-        Analysis <em>Complete</em>
-      </h1>
-    </div>
-    <div class="report-meta">
-      <div class="report-id" id="report-id">SCAN ID: —</div>
-      <div class="report-timestamp" id="report-timestamp">—</div>
-    </div>
-  </div>
-
-  <div class="dashboard-grid">
-
-    <!-- LEFT COLUMN -->
-    <div class="col-left">
-
-      <!-- Subject Photo -->
-      <div class="subject-card liquid-glass shimmer-wrap">
-        <div class="subject-image-wrap">
-          <img id="report-image" src="" alt="Subject" class="subject-image">
-          <div class="subject-image-overlay"></div>
-          <div class="subject-image-grid"></div>
-          <div class="subject-label">
-            <div class="subject-name" id="subject-id-label">SUBJECT_01</div>
-            <div class="subject-tier" id="subject-tier-label">—</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Face Shape Card -->
-      <div class="shape-card liquid-glass">
-        <div class="shape-svg-wrap">
-          <svg viewBox="0 0 100 120" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path id="face-shape-path" d="M 50 10 C 25 10, 18 40, 22 65 C 27 88, 42 105, 50 110 C 58 105, 73 88, 78 65 C 82 40, 75 10, 50 10 Z" stroke-dasharray="300" stroke-dashoffset="300"/>
-            <line x1="28" y1="52" x2="38" y2="52" stroke-width="1" opacity="0.4"/>
-            <line x1="62" y1="52" x2="72" y2="52" stroke-width="1" opacity="0.4"/>
-            <path d="M 44 78 Q 50 84 56 78" stroke-width="1" opacity="0.4"/>
-            <line x1="50" y1="10" x2="50" y2="110" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.2"/>
-            <line x1="22" y1="55" x2="78" y2="55" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.2"/>
-          </svg>
-        </div>
-        <div class="shape-info">
-          <div style="font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:4px">Face Shape</div>
-          <div class="shape-name" id="val-shape">—</div>
-          <div class="shape-desc" id="val-shape-desc">—</div>
-        </div>
-      </div>
-
-      <!-- Stats Row -->
-      <div class="stats-row">
-        <div class="stat-card liquid-glass">
-          <div class="stat-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          </div>
-          <div class="stat-label">Est. Age</div>
-          <div class="stat-value" id="val-age">—</div>
-          <div class="stat-sub">years</div>
-        </div>
-        <div class="stat-card liquid-glass">
-          <div class="stat-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </div>
-          <div class="stat-label">Gender</div>
-          <div class="stat-value" style="font-size:1.1rem" id="val-gender">—</div>
-          <div class="stat-sub" id="val-ethnicity">—</div>
-        </div>
-        <div class="stat-card liquid-glass">
-          <div class="stat-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          </div>
-          <div class="stat-label">Score</div>
-          <div class="stat-value" id="val-overall-small">—</div>
-          <div class="stat-sub">out of 10</div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- RIGHT COLUMN -->
-    <div class="col-right">
-
-      <!-- Score Card -->
-      <div class="score-card liquid-glass">
-        <div class="score-ring-wrap">
-          <svg viewBox="0 0 110 110">
-            <circle class="ring-bg" cx="55" cy="55" r="45"/>
-            <circle class="ring-fill" id="score-ring" cx="55" cy="55" r="45"/>
-          </svg>
-          <div class="score-center">
-            <div class="score-number" id="val-overall">0.0</div>
-            <div class="score-denom">/ 10</div>
-          </div>
-        </div>
-
-        <div class="score-info">
-          <div class="score-label">Overall Beauty Score</div>
-          <div class="score-tier-badge" id="score-tier-badge">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="12" height="12"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span id="score-tier-text">—</span>
-          </div>
-          <div class="score-breakdown" id="score-breakdown">
-            <!-- Injected -->
-          </div>
-        </div>
-      </div>
-
-      <!-- Detailed Metrics Panel -->
-      <div class="metrics-panel liquid-glass">
-        <div class="panel-title">
-          <div class="panel-title-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          </div>
-          <h3>Detailed Metrics</h3>
-          <span class="panel-count" id="metrics-count">— categories</span>
-        </div>
-        <div class="metrics-grid" id="metrics-container">
-          <!-- Injected by JS -->
-        </div>
-      </div>
-
-      <!-- Insights Row -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-
-        <!-- Strengths -->
-        <div class="insight-card liquid-glass">
-          <div class="insight-header">
-            <div class="insight-icon green">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+    <!-- Navigation -->
+    <nav class="w-full relative z-20 py-6 px-6 lg:px-12 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-blue-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                <i data-lucide="sparkles" class="text-white w-5 h-5"></i>
             </div>
-            <span class="insight-label">Strengths</span>
-          </div>
-          <ul class="insight-list" id="list-strengths">
-            <!-- Injected -->
-          </ul>
+            <span class="text-xl font-bold tracking-tight text-gradient">Aura Vision</span>
         </div>
+        
+        <div class="flex items-center gap-4">
+            <button id="theme-toggle" class="p-2.5 rounded-full glass-card text-[var(--text-sec)] hover:text-[var(--text-main)] transition-colors">
+                <i data-lucide="sun" id="theme-icon" class="w-5 h-5"></i>
+            </button>
+            <button id="download-btn" class="hidden btn-primary px-5 py-2.5 rounded-full font-medium text-sm flex items-center gap-2">
+                <i data-lucide="download" class="w-4 h-4"></i> Export Report
+            </button>
+        </div>
+    </nav>
 
-        <!-- Variances -->
-        <div class="insight-card liquid-glass">
-          <div class="insight-header">
-            <div class="insight-icon amber">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <!-- Main Content Wrapper -->
+    <main class="flex-grow flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8 relative z-10 w-full max-w-[1400px] mx-auto">
+        
+        <!-- SECTION: Upload -->
+        <section id="upload-section" class="w-full max-w-2xl w-full">
+            <div class="text-center mb-10">
+                <h1 class="text-4xl md:text-5xl font-bold mb-4 tracking-tight">Discover Your <span class="text-gradient">Facial Blueprint</span></h1>
+                <p class="text-[var(--text-sec)] text-lg max-w-xl mx-auto">Upload a clear, front-facing photo to receive an AI-powered comprehensive beauty and structural analysis.</p>
             </div>
-            <span class="insight-label">Variances</span>
-          </div>
-          <ul class="insight-list" id="list-weaknesses">
-            <!-- Injected -->
-          </ul>
-        </div>
 
-      </div>
+            <div class="glass-panel p-8 md:p-12 text-center relative overflow-hidden group">
+                <input type="file" id="file-input" class="hidden" accept="image/jpeg, image/png, image/webp">
+                
+                <div id="drop-zone" class="upload-zone rounded-xl p-10 cursor-pointer flex flex-col items-center justify-center gap-4 relative">
+                    <div class="w-20 h-20 rounded-full bg-[var(--glass-bg)] flex items-center justify-center mb-2 group-hover:scale-110 transition-transform duration-500">
+                        <i data-lucide="scan-face" class="w-10 h-10 text-[var(--accent-main)]"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold">Drag & drop your photo</h3>
+                    <p class="text-[var(--text-sec)] text-sm">or click to browse from device</p>
+                    <span class="text-xs text-[var(--text-sec)] opacity-60 mt-2">Supports JPG, PNG, WEBP (Max 5MB)</span>
+                </div>
 
-      <!-- Styling Tips + Narrative -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-
-        <!-- Styling Tips -->
-        <div class="insight-card liquid-glass">
-          <div class="insight-header">
-            <div class="insight-icon purple">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
+                <!-- Analyzing Overlay -->
+                <div id="analyzing-overlay" class="absolute inset-0 bg-[var(--bg-base)]/80 backdrop-blur-md flex flex-col items-center justify-center z-10 hidden opacity-0 transition-opacity duration-300">
+                    <div class="relative w-24 h-24 rounded-2xl overflow-hidden mb-6 border border-[var(--accent-main)] shadow-[0_0_20px_var(--accent-glow)]">
+                        <img id="preview-mini" src="" class="w-full h-full object-cover filter grayscale opacity-50" alt="">
+                        <div class="scan-line block"></div>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-2">Analyzing Features...</h3>
+                    <p class="text-[var(--text-sec)] text-sm" id="loading-text">Mapping structural proportions</p>
+                </div>
             </div>
-            <span class="insight-label">Styling Tips</span>
-          </div>
-          <ul class="insight-list" id="list-tips">
-            <!-- Injected -->
-          </ul>
-        </div>
+        </section>
 
-        <!-- Skincare Tips -->
-        <div class="insight-card liquid-glass">
-          <div class="insight-header">
-            <div class="insight-icon blue">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 5.477 10 10-4.477 10-10 10z"/><path d="M12 8v4l3 3"/></svg>
+        <!-- SECTION: Dashboard (Hidden initially) -->
+        <section id="dashboard-section" class="hidden w-full gsap-hidden grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-8">
+            
+            <!-- LEFT COLUMN: Profile & Basics -->
+            <div class="flex flex-col gap-6">
+                <!-- Image Card -->
+                <div class="glass-panel p-4 flex flex-col items-center">
+                    <div class="w-full aspect-[4/5] rounded-xl overflow-hidden relative border border-[var(--glass-border)] shadow-inner">
+                        <img id="report-image" src="" alt="Profile" class="w-full h-full object-cover">
+                        <!-- Technical Overlay grid -->
+                        <div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCI+PHBhdGggZD0iTTAgMGg0MHY0MEgweiIgZmlsbD0ibm9uZSIvPjxwYXRoIGQ9Ik0wIDEwaDQwaC00MHptMCAyMGg0MGgtNDB6TTEwIDB2NDBWMHptMjAgMHY0MFYweiIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMSkiIHN0cm9rZS13aWR0aD0iMSIvPjwvc3ZnPg==')] opacity-30 pointer-events-none mix-blend-overlay"></div>
+                    </div>
+                    <div class="mt-4 w-full text-center">
+                        <h2 class="text-xl font-bold tracking-wide">SUBJECT_01</h2>
+                        <p class="text-xs text-[var(--text-sec)] font-mono mt-1" id="scan-id">SCAN ID: #</p>
+                    </div>
+                </div>
+
+                <!-- Basic Info Grid -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="glass-panel p-5 flex flex-col items-center justify-center text-center">
+                        <i data-lucide="user" class="w-6 h-6 text-[var(--accent-main)] mb-2"></i>
+                        <span class="text-xs text-[var(--text-sec)] uppercase tracking-wider">Est. Age</span>
+                        <span class="text-2xl font-bold mt-1" id="val-age">--</span>
+                    </div>
+                    <div class="glass-panel p-5 flex flex-col items-center justify-center text-center">
+                        <i data-lucide="dna" class="w-6 h-6 text-[var(--accent-main)] mb-2"></i>
+                        <span class="text-xs text-[var(--text-sec)] uppercase tracking-wider">Gender</span>
+                        <span class="text-lg font-bold mt-1" id="val-gender">--</span>
+                    </div>
+                </div>
+
+                <!-- Face Shape -->
+                <div class="glass-panel p-6 flex flex-col items-center">
+                    <span class="text-xs text-[var(--text-sec)] uppercase tracking-wider mb-6">Detected Face Shape</span>
+                    
+                    <!-- SVG Face Wireframe -->
+                    <div class="relative w-32 h-32 mb-4">
+                        <svg viewBox="0 0 100 100" class="w-full h-full text-[var(--accent-main)] drop-shadow-[0_0_8px_var(--accent-glow)]">
+                            <path id="face-shape-path" d="M 50 10 C 20 10, 15 40, 20 60 C 25 80, 40 90, 50 95 C 60 90, 75 80, 80 60 C 85 40, 80 10, 50 10 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Inner markings -->
+                            <line x1="30" y1="45" x2="40" y2="45" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+                            <line x1="60" y1="45" x2="70" y2="45" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+                            <path d="M 45 65 Q 50 70 55 65" fill="none" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+                            <line x1="50" y1="10" x2="50" y2="95" stroke="currentColor" stroke-width="0.5" stroke-dasharray="2,2" opacity="0.3"/>
+                        </svg>
+                    </div>
+                    
+                    <h3 class="text-xl font-bold text-gradient" id="val-shape">--</h3>
+                </div>
             </div>
-            <span class="insight-label">Skincare</span>
-          </div>
-          <ul class="insight-list" id="list-skincare">
-            <!-- Injected -->
-          </ul>
-        </div>
-
-      </div>
-
-      <!-- AI Narrative -->
-      <div class="narrative-card liquid-glass">
-        <span class="narrative-quote-mark">"</span>
-        <p class="narrative-text" id="narrative-text">
-          Analysis narrative will appear here...
-        </p>
-        <div class="narrative-attribution">
-          — Generated by Claude Vision AI &nbsp;·&nbsp; <span id="narrative-timestamp">—</span>
-        </div>
-      </div>
-
-      <!-- Golden Proportions -->
-      <div class="proportions-card liquid-glass">
-        <div class="panel-title" style="margin-bottom:16px">
-          <div class="panel-title-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-          </div>
-          <h3>Golden Ratio Proportions</h3>
-        </div>
-        <div id="proportions-container">
-          <!-- Injected -->
-        </div>
-      </div>
-
-      <!-- Action Bar -->
-      <div class="action-bar liquid-glass">
-        <div class="action-bar-left">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Analysis processed locally — image not stored
-        </div>
-        <div class="action-bar-actions">
-          <button class="action-btn action-btn-ghost interactive" id="reset-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.95"/></svg>
-            New Analysis
-          </button>
-          <button class="action-btn action-btn-primary interactive" id="download-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Export Report
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-</section>
-
-<script>
-// ══════════════════════════════════════════
-// CURSOR
-// ══════════════════════════════════════════
-const cursor = document.getElementById('cursor');
-const cursorRing = document.getElementById('cursor-ring');
-let cx = 0, cy = 0, rx = 0, ry = 0;
-
-document.addEventListener('mousemove', e => {
-  cx = e.clientX; cy = e.clientY;
-  cursor.style.left = cx + 'px';
-  cursor.style.top = cy + 'px';
-});
-
-(function ringLoop() {
-  rx += (cx - rx) * 0.12;
-  ry += (cy - ry) * 0.12;
-  cursorRing.style.left = rx + 'px';
-  cursorRing.style.top = ry + 'px';
-  requestAnimationFrame(ringLoop);
-})();
-
-// ══════════════════════════════════════════
-// THREE.JS BACKGROUND — Flowing mesh orbs
-// ══════════════════════════════════════════
-(function initBg() {
-  const canvas = document.getElementById('bg-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.setSize(innerWidth, innerHeight);
-
-  const scene = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 500);
-  cam.position.z = 30;
-
-  // Soft texture
-  const texCanvas = document.createElement('canvas');
-  texCanvas.width = texCanvas.height = 256;
-  const tCtx = texCanvas.getContext('2d');
-  const grd = tCtx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.35, 'rgba(255,255,255,0.6)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
-  tCtx.fillStyle = grd;
-  tCtx.fillRect(0, 0, 256, 256);
-  const softTex = new THREE.CanvasTexture(texCanvas);
-
-  const palette = [0x1a3a8a, 0x3b5fbf, 0x5b8fff, 0x4f0080, 0x230060, 0x003366];
-  const orbs = [];
-  const N = window.innerWidth < 768 ? 6 : 11;
-
-  for (let i = 0; i < N; i++) {
-    const mat = new THREE.SpriteMaterial({
-      map: softTex,
-      color: palette[i % palette.length],
-      transparent: true,
-      opacity: 0.22 + Math.random() * 0.15,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const sprite = new THREE.Sprite(mat);
-    const s = 18 + Math.random() * 30;
-    sprite.scale.set(s, s, 1);
-    sprite.position.set(
-      (Math.random() - 0.5) * 60,
-      (Math.random() - 0.5) * 40,
-      (Math.random() - 0.5) * 10 - 15
-    );
-    sprite.userData = {
-      bx: sprite.position.x,
-      by: sprite.position.y,
-      phase: Math.random() * Math.PI * 2,
-      speed: 0.08 + Math.random() * 0.12,
-      rx: 4 + Math.random() * 8,
-      ry: 3 + Math.random() * 6,
-    };
-    scene.add(sprite);
-    orbs.push(sprite);
-  }
-
-  let mx = 0, my = 0;
-  document.addEventListener('mousemove', e => {
-    mx = (e.clientX / innerWidth - 0.5) * 0.3;
-    my = (e.clientY / innerHeight - 0.5) * 0.2;
-  });
-
-  const clock = new THREE.Clock();
-  (function animBg() {
-    requestAnimationFrame(animBg);
-    const t = clock.getElapsedTime();
-    cam.position.x += (mx * 5 - cam.position.x) * 0.015;
-    cam.position.y += (-my * 3 - cam.position.y) * 0.015;
-    cam.lookAt(scene.position);
-    orbs.forEach(o => {
-      const d = o.userData;
-      o.position.x = d.bx + Math.sin(t * d.speed + d.phase) * d.rx;
-      o.position.y = d.by + Math.cos(t * d.speed * 0.7 + d.phase) * d.ry;
-    });
-    renderer.render(scene, cam);
-  })();
-
-  window.addEventListener('resize', () => {
-    cam.aspect = innerWidth / innerHeight;
-    cam.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
-})();
-
-// ══════════════════════════════════════════
-// UPLOAD LOGIC
-// ══════════════════════════════════════════
-const fileInput = document.getElementById('file-input');
-const dropZone = document.getElementById('drop-zone');
-const uploadSection = document.getElementById('upload-section');
-const analyzingOverlay = document.getElementById('analyzing-overlay');
-const dashboardSection = document.getElementById('dashboard-section');
-const errorBanner = document.getElementById('error-banner');
-const errorText = document.getElementById('error-text');
-
-document.getElementById('upload-btn-trigger').addEventListener('click', () => fileInput.click());
-dropZone.addEventListener('click', () => fileInput.click());
-document.getElementById('nav-analyze-btn').addEventListener('click', () => fileInput.click());
-
-['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev => {
-  dropZone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); });
-});
-dropZone.addEventListener('dragover', () => dropZone.classList.add('dragover'));
-dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-dropZone.addEventListener('drop', e => {
-  dropZone.classList.remove('dragover');
-  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
-});
-fileInput.addEventListener('change', function() {
-  if (this.files.length) handleFile(this.files[0]);
-});
-
-function handleFile(file) {
-  if (!file.type.startsWith('image/')) { showError('Please upload a valid image file (JPG, PNG, WEBP).'); return; }
-  if (file.size > 5 * 1024 * 1024) { showError('File too large. Please use an image under 5MB.'); return; }
-  errorBanner.style.display = 'none';
-
-  const reader = new FileReader();
-  reader.readAsDataURL(file);
-  reader.onloadend = () => {
-    const dataUrl = reader.result;
-    document.getElementById('preview-mini').src = dataUrl;
-    document.getElementById('report-image').src = dataUrl;
-    document.getElementById('report-image-placeholder') && (document.getElementById('report-image-placeholder').src = dataUrl);
-    startAnalysis(dataUrl);
-  };
-}
-
-function showError(msg) {
-  errorText.textContent = msg;
-  errorBanner.style.display = 'flex';
-}
-
-// ══════════════════════════════════════════
-// ANALYSIS — Claude API
-// ══════════════════════════════════════════
-let scanProgressInterval = null;
-let scanProgress = 0;
-
-const scanSteps = [
-  { pct: 12, title: 'PREPROCESSING IMAGE', sub: 'Normalizing color space...' },
-  { pct: 25, title: 'DETECTING LANDMARKS', sub: 'Mapping 468 facial landmarks...' },
-  { pct: 42, title: 'SYMMETRY ANALYSIS', sub: 'Computing bilateral ratios...' },
-  { pct: 58, title: 'GOLDEN RATIO CALC', sub: 'Applying Fibonacci proportions...' },
-  { pct: 72, title: 'FEATURE SCORING', sub: 'Evaluating 12 metric categories...' },
-  { pct: 88, title: 'GENERATING INSIGHTS', sub: 'Composing recommendations...' },
-  { pct: 97, title: 'FINALIZING REPORT', sub: 'Rendering results...' },
-];
-
-function startAnalysis(dataUrl) {
-  // Show overlay
-  analyzingOverlay.style.display = 'flex';
-  scanProgress = 0;
-  document.getElementById('scan-progress').style.width = '0%';
-
-  // Animate scan steps
-  let stepIdx = 0;
-  scanProgressInterval = setInterval(() => {
-    if (stepIdx < scanSteps.length) {
-      const step = scanSteps[stepIdx];
-      document.getElementById('scan-status-title').textContent = step.title;
-      document.getElementById('scan-status-sub').textContent = step.sub;
-      document.getElementById('scan-progress').style.width = step.pct + '%';
-      stepIdx++;
-    }
-  }, 500);
-
-  // Call Claude API
-  callClaudeAPI(dataUrl).then(data => {
-    clearInterval(scanProgressInterval);
-    document.getElementById('scan-progress').style.width = '100%';
-    document.getElementById('scan-status-title').textContent = 'COMPLETE';
-    document.getElementById('scan-status-sub').textContent = 'Building your report...';
-
-    setTimeout(() => {
-      populateDashboard(data);
-      showDashboard();
-    }, 600);
-  }).catch(err => {
-    clearInterval(scanProgressInterval);
-    analyzingOverlay.style.display = 'none';
-    showError('Analysis failed: ' + (err.message || 'Unexpected error. Please try again.'));
-    console.error(err);
-  });
-}
-
-async function callClaudeAPI(dataUrl) {
-  // Extract base64 data and media type
-  const match = dataUrl.match(/^data:(.+?);base64,(.+)$/);
-  if (!match) throw new Error('Invalid image data');
-  const mediaType = match[1];
-  const b64 = match[2];
-
-  const systemPrompt = `You are Aura Vision, an advanced AI facial beauty and structural analysis system. When given a portrait image, you will analyze the subject's facial features and return a comprehensive JSON report. 
-
-You must analyze:
-1. Estimated age range
-2. Apparent gender presentation
-3. Face shape (Oval, Round, Square, Diamond, Heart, Oblong, Triangle)
-4. Overall beauty score (0-10 scale, be realistic and nuanced)
-5. 12 specific metric scores: Symmetry, Proportions, Bone Structure, Skin Texture, Eye Area, Eyebrows, Nose, Lips, Jawline, Cheekbones, Forehead, Overall Harmony
-6. Golden ratio proportion measurements (estimate as percentages of ideal)
-7. Key strengths (4 items, specific and observational)
-8. Variances from ideal (2-3 items, constructive)
-9. Styling tips (3 items, specific to face shape and features)
-10. Skincare recommendations (3 items)
-11. A narrative paragraph (2-3 sentences, elegant and thoughtful, in third person)
-12. Tier label (one of: Exceptional, Very Attractive, Attractive, Above Average, Average)
-
-Return ONLY a raw JSON object, no markdown, no explanation. The JSON must match this exact structure:
-
-{
-  "age": "24-28",
-  "gender": "Female",
-  "faceShape": "Oval",
-  "faceShapeDesc": "Gently tapered at the chin with balanced width — the classical ideal across many beauty traditions.",
-  "overall": 8.2,
-  "tier": "Very Attractive",
-  "metrics": [
-    {"name": "Symmetry", "score": 8.5},
-    {"name": "Proportions", "score": 8.0},
-    {"name": "Bone Structure", "score": 8.7},
-    {"name": "Skin Texture", "score": 7.8},
-    {"name": "Eye Area", "score": 8.9},
-    {"name": "Eyebrows", "score": 7.5},
-    {"name": "Nose", "score": 8.1},
-    {"name": "Lips", "score": 8.3},
-    {"name": "Jawline", "score": 8.6},
-    {"name": "Cheekbones", "score": 8.4},
-    {"name": "Forehead", "score": 7.9},
-    {"name": "Overall Harmony", "score": 8.2}
-  ],
-  "proportions": [
-    {"label": "Facial Thirds Balance", "value": 88},
-    {"label": "Eye Spacing Ratio", "value": 82},
-    {"label": "Nose-Lip Interval", "value": 91},
-    {"label": "Jaw Width Ratio", "value": 79},
-    {"label": "Cheekbone Position", "value": 86}
-  ],
-  "strengths": [
-    "Exceptional orbital symmetry with precise lateral alignment",
-    "High cheekbone placement creates ideal light-catching angles",
-    "Strong mandibular definition adds structural elegance",
-    "Harmonious nasolabial proportions within golden ratio"
-  ],
-  "variances": [
-    "Minor left-right brow height asymmetry (~2mm)",
-    "Slight philtrum length exceeds classical proportions"
-  ],
-  "stylingTips": [
-    "Face-framing highlights emphasize natural contour depth",
-    "Side-parted styles complement and elongate the oval shape",
-    "Defined brow arch balances forehead proportion"
-  ],
-  "skincare": [
-    "Vitamin C serum to enhance natural luminosity",
-    "Retinol protocol to maintain skin texture uniformity",
-    "Daily SPF 50 to preserve collagen density"
-  ],
-  "narrative": "The subject presents with a notably harmonious facial architecture — proportions that align closely with classically derived beauty standards. The interplay between strong bone structure and softened peripheral features creates a face that reads as simultaneously striking and approachable."
-}
-
-Be honest but measured. Scores should reflect genuine observation. Do not inflate or deflate scores. If the image quality is poor or face is partially obscured, note this in variances and adjust scores accordingly. Always return valid JSON.`;
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 1500,
-      system: systemPrompt,
-      messages: [{
-        role: 'user',
-        content: [
-          {
-            type: 'image',
-            source: { type: 'base64', media_type: mediaType, data: b64 }
-          },
-          {
-            type: 'text',
-            text: 'Please analyze this portrait image and return the comprehensive facial beauty analysis as a JSON object exactly matching the specified structure.'
-          }
-        ]
-      }]
-    })
-  });
-
-  if (!response.ok) {
-    const errBody = await response.json().catch(() => ({}));
-    throw new Error(errBody.error?.message || `API error ${response.status}`);
-  }
-
-  const raw = await response.json();
-  const textContent = raw.content?.find(b => b.type === 'text')?.text || '';
-
-  // Strip possible markdown fences
-  const clean = textContent.replace(/```json\s*/gi, '').replace(/```\s*/gi, '').trim();
-  let parsed;
-  try {
-    parsed = JSON.parse(clean);
-  } catch(e) {
-    // Try extracting JSON substring
-    const match = clean.match(/\{[\s\S]+\}/);
-    if (match) parsed = JSON.parse(match[0]);
-    else throw new Error('Could not parse AI response as JSON.');
-  }
-
-  return parsed;
-}
-
-// ══════════════════════════════════════════
-// POPULATE DASHBOARD
-// ══════════════════════════════════════════
-function populateDashboard(data) {
-  // Generate scan ID & timestamp
-  const scanId = 'AV-' + Math.random().toString(36).substr(2, 8).toUpperCase();
-  const now = new Date();
-  const ts = now.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-  document.getElementById('report-id').textContent = 'SCAN ID: ' + scanId;
-  document.getElementById('report-timestamp').textContent = ts;
-  document.getElementById('narrative-timestamp').textContent = ts;
-  document.getElementById('subject-id-label').textContent = 'SUBJECT ' + scanId;
-  document.getElementById('subject-tier-label').textContent = data.tier || 'Analyzed';
-  document.getElementById('score-tier-text').textContent = data.tier || 'Analyzed';
-
-  // Stats
-  document.getElementById('val-age').textContent = data.age || '—';
-  document.getElementById('val-gender').textContent = data.gender || '—';
-  document.getElementById('val-ethnicity').textContent = data.faceShape ? data.faceShape + ' shape' : '—';
-  document.getElementById('val-overall-small').textContent = parseFloat(data.overall || 0).toFixed(1);
-
-  // Overall score (for animation)
-  document.getElementById('val-overall').dataset.target = data.overall || 0;
-
-  // Face shape
-  document.getElementById('val-shape').textContent = data.faceShape || '—';
-  document.getElementById('val-shape-desc').textContent = data.faceShapeDesc || '—';
-
-  // Set face shape SVG path
-  const shapePaths = {
-    'Oval':     'M 50 10 C 25 10, 18 42, 22 66 C 27 88, 42 106, 50 110 C 58 106, 73 88, 78 66 C 82 42, 75 10, 50 10 Z',
-    'Round':    'M 50 12 C 28 12, 15 28, 15 55 C 15 82, 30 104, 50 108 C 70 104, 85 82, 85 55 C 85 28, 72 12, 50 12 Z',
-    'Square':   'M 28 12 L 72 12 C 82 12, 84 55, 80 82 L 65 106 L 35 106 L 20 82 C 16 55, 18 12, 28 12 Z',
-    'Diamond':  'M 50 8 L 78 42 L 68 88 L 50 110 L 32 88 L 22 42 Z',
-    'Heart':    'M 50 22 C 45 10, 20 8, 16 35 C 10 60, 35 88, 50 110 C 65 88, 90 60, 84 35 C 80 8, 55 10, 50 22 Z',
-    'Oblong':   'M 50 5 C 30 5, 22 35, 22 60 C 22 85, 30 108, 50 112 C 70 108, 78 85, 78 60 C 78 35, 70 5, 50 5 Z',
-    'Triangle': 'M 50 12 L 80 38 L 90 80 L 75 106 L 25 106 L 10 80 L 20 38 Z',
-  };
-  const shapePath = shapePaths[data.faceShape] || shapePaths['Oval'];
-  const shapeEl = document.getElementById('face-shape-path');
-  shapeEl.setAttribute('d', shapePath);
-
-  // Narrative
-  document.getElementById('narrative-text').textContent = data.narrative || '—';
-
-  // Metrics
-  const mc = document.getElementById('metrics-container');
-  mc.innerHTML = '';
-  document.getElementById('metrics-count').textContent = (data.metrics || []).length + ' categories';
-
-  (data.metrics || []).forEach(m => {
-    const pct = Math.round((m.score / 10) * 100);
-    let cls = 'fill-fair', scoreClass = 'low';
-    if (m.score >= 8.5) { cls = 'fill-excellent'; scoreClass = 'high'; }
-    else if (m.score >= 7) { cls = 'fill-good'; scoreClass = 'mid'; }
-
-    const el = document.createElement('div');
-    el.className = 'metric-item';
-    el.innerHTML = `
-      <div class="metric-header">
-        <span class="metric-name">${m.name}</span>
-        <span class="metric-score ${scoreClass}">${parseFloat(m.score).toFixed(1)}</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill ${cls}" data-width="${pct}%"></div>
-      </div>
-    `;
-    mc.appendChild(el);
-  });
-
-  // Score breakdown (top 3 metrics)
-  const sorted = [...(data.metrics || [])].sort((a, b) => b.score - a.score).slice(0, 3);
-  const sbEl = document.getElementById('score-breakdown');
-  sbEl.innerHTML = sorted.map(m => `
-    <div class="score-sub">
-      <span>${m.name}</span>
-      <span>${parseFloat(m.score).toFixed(1)}</span>
-    </div>
-  `).join('');
-
-  // Proportions
-  const pc = document.getElementById('proportions-container');
-  pc.innerHTML = (data.proportions || []).map(p => `
-    <div class="proportion-item">
-      <div class="proportion-label">${p.label}</div>
-      <div class="proportion-bar-wrap">
-        <div class="proportion-bar" data-width="${p.value}%"></div>
-      </div>
-      <div class="proportion-val">${p.value}%</div>
-    </div>
-  `).join('');
-
-  // Insight lists
-  function buildList(items, containerId, colorClass) {
-    const el = document.getElementById(containerId);
-    el.innerHTML = (items || []).map(item => `
-      <li>
-        <span class="bullet ${colorClass}"></span>
-        <span>${item}</span>
-      </li>
-    `).join('');
-  }
-  buildList(data.strengths, 'list-strengths', 'green');
-  buildList(data.variances, 'list-weaknesses', 'amber');
-  buildList(data.stylingTips, 'list-tips', 'purple');
-  buildList(data.skincare, 'list-skincare', 'blue');
-}
-
-// ══════════════════════════════════════════
-// SHOW DASHBOARD WITH GSAP
-// ══════════════════════════════════════════
-function showDashboard() {
-  // Fade out upload section
-  uploadSection.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-  uploadSection.style.opacity = '0';
-  uploadSection.style.transform = 'translateY(-20px)';
-
-  setTimeout(() => {
-    uploadSection.style.display = 'none';
-    analyzingOverlay.style.display = 'none';
-    dashboardSection.style.display = 'block';
-    dashboardSection.style.opacity = '0';
-    dashboardSection.style.transition = 'opacity 0.7s ease';
-
-    // Show nav items
-    document.getElementById('share-btn').style.display = 'flex';
-
-    setTimeout(() => {
-      dashboardSection.style.opacity = '1';
-      // Animate children
-      animateDashboard();
-    }, 50);
-  }, 500);
-}
-
-function animateDashboard() {
-  // Animate panels with stagger
-  const panels = dashboardSection.querySelectorAll('.liquid-glass');
-  panels.forEach((p, i) => {
-    p.style.opacity = '0';
-    p.style.transform = 'translateY(24px)';
-    p.style.transition = `opacity 0.7s ease ${i * 0.06}s, transform 0.7s cubic-bezier(0.23,1,0.32,1) ${i * 0.06}s`;
-    setTimeout(() => {
-      p.style.opacity = '1';
-      p.style.transform = 'translateY(0)';
-    }, 50);
-  });
-
-  // Animate progress fills after a delay
-  setTimeout(() => {
-    document.querySelectorAll('.progress-fill').forEach(bar => {
-      bar.style.width = bar.dataset.width || '0%';
-    });
-    document.querySelectorAll('.proportion-bar').forEach(bar => {
-      bar.style.width = bar.dataset.width || '0%';
-    });
-
-    // Animate face shape path
-    const path = document.getElementById('face-shape-path');
-    const length = path.getTotalLength ? path.getTotalLength() : 300;
-    path.style.strokeDasharray = length;
-    path.style.strokeDashoffset = length;
-    path.style.transition = 'stroke-dashoffset 1.5s cubic-bezier(0.23,1,0.32,1) 0.3s';
-    setTimeout(() => { path.style.strokeDashoffset = '0'; }, 100);
-
-    // Animate score ring & counter
-    const targetScore = parseFloat(document.getElementById('val-overall').dataset.target || 0);
-    const circumference = 2 * Math.PI * 45; // r=45
-    const offset = circumference * (1 - targetScore / 10);
-    const ring = document.getElementById('score-ring');
-    ring.style.strokeDasharray = circumference;
-    ring.style.strokeDashoffset = circumference;
-    ring.style.transition = 'stroke-dashoffset 2s cubic-bezier(0.23,1,0.32,1)';
-    setTimeout(() => { ring.style.strokeDashoffset = offset; }, 100);
-
-    // Counter animation
-    const scoreEl = document.getElementById('val-overall');
-    const smallEl = document.getElementById('val-overall-small');
-    let current = 0;
-    const duration = 2000;
-    const startTime = performance.now();
-    function countUp(now) {
-      const t = Math.min((now - startTime) / duration, 1);
-      const ease = 1 - Math.pow(1 - t, 3);
-      current = ease * targetScore;
-      scoreEl.textContent = current.toFixed(1);
-      smallEl.textContent = current.toFixed(1);
-      if (t < 1) requestAnimationFrame(countUp);
-    }
-    requestAnimationFrame(countUp);
-
-  }, 400);
-}
-
-// ══════════════════════════════════════════
-// RESET
-// ══════════════════════════════════════════
-document.getElementById('reset-btn').addEventListener('click', () => {
-  dashboardSection.style.transition = 'opacity 0.4s ease';
-  dashboardSection.style.opacity = '0';
-  setTimeout(() => {
-    dashboardSection.style.display = 'none';
-    document.getElementById('share-btn').style.display = 'none';
-    fileInput.value = '';
-    uploadSection.style.display = '';
-    uploadSection.style.opacity = '0';
-    uploadSection.style.transform = 'translateY(20px)';
-    uploadSection.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-    setTimeout(() => {
-      uploadSection.style.opacity = '1';
-      uploadSection.style.transform = 'translateY(0)';
-    }, 50);
-    // Reset ring
-    const ring = document.getElementById('score-ring');
-    const circumference = 2 * Math.PI * 45;
-    ring.style.transition = 'none';
-    ring.style.strokeDashoffset = circumference;
-  }, 400);
-});
-
-// ══════════════════════════════════════════
-// DOWNLOAD (html2canvas fallback)
-// ══════════════════════════════════════════
-document.getElementById('download-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('download-btn');
-  const orig = btn.innerHTML;
-  btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="14" height="14" style="animation:spin 1s linear infinite"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.09-4.52"/></svg> Exporting...';
-
-  // We'll just trigger a print/screenshot prompt or use html2canvas if available
-  try {
-    if (window.html2canvas) {
-      const c = await window.html2canvas(dashboardSection, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: '#03040a',
-        logging: false
-      });
-      const link = document.createElement('a');
-      link.download = `Aura_Report_${Date.now()}.png`;
-      link.href = c.toDataURL('image/png');
-      link.click();
-    } else {
-      window.print();
-    }
-  } catch(e) {
-    console.error(e);
-  } finally {
-    btn.innerHTML = orig;
-  }
-});
-
-// ══════════════════════════════════════════
-// SHARE
-// ══════════════════════════════════════════
-document.getElementById('share-btn').addEventListener('click', () => {
-  if (navigator.share) {
-    navigator.share({ title: 'My Aura Vision Report', text: 'Check out my facial analysis from Aura Vision AI.' })
-      .catch(() => {});
-  } else if (navigator.clipboard) {
-    navigator.clipboard.writeText(window.location.href);
-  }
-});
-
-// ══════════════════════════════════════════
-// THEME TOGGLE (light / dark)
-// ══════════════════════════════════════════
-let isDark = true;
-document.getElementById('theme-toggle-btn').addEventListener('click', () => {
-  isDark = !isDark;
-  const root = document.documentElement;
-  if (!isDark) {
-    root.style.setProperty('--void', '#e8edf5');
-    root.style.setProperty('--glass-tint', 'rgba(255,255,255,0.55)');
-    root.style.setProperty('--glass-border', 'rgba(0,0,0,0.08)');
-    root.style.setProperty('--text-primary', 'rgba(10,15,40,0.95)');
-    root.style.setProperty('--text-secondary', 'rgba(50,70,120,0.85)');
-    root.style.setProperty('--text-tertiary', 'rgba(80,100,150,0.7)');
-    root.style.setProperty('--glass-shadow', 'rgba(0,0,0,0.15)');
-    root.style.setProperty('--glass-specular', 'rgba(255,255,255,0.9)');
-    document.body.style.background = '#e8edf5';
-  } else {
-    root.style.setProperty('--void', '#03040a');
-    root.style.setProperty('--glass-tint', 'rgba(255,255,255,0.055)');
-    root.style.setProperty('--glass-border', 'rgba(255,255,255,0.12)');
-    root.style.setProperty('--text-primary', 'rgba(235,240,255,0.95)');
-    root.style.setProperty('--text-secondary', 'rgba(160,175,210,0.8)');
-    root.style.setProperty('--text-tertiary', 'rgba(100,120,170,0.7)');
-    root.style.setProperty('--glass-shadow', 'rgba(0,0,0,0.6)');
-    root.style.setProperty('--glass-specular', 'rgba(255,255,255,0.08)');
-    document.body.style.background = '#03040a';
-  }
-});
-
-// ══════════════════════════════════════════
-// CSS for spin animation
-// ══════════════════════════════════════════
-const spinStyle = document.createElement('style');
-spinStyle.textContent = '@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }';
-document.head.appendChild(spinStyle);
-
-// ══════════════════════════════════════════
-// SCROLL SHIMMER on panels
-// ══════════════════════════════════════════
-const observer = new IntersectionObserver((entries) => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.style.opacity = '1';
-      entry.target.style.transform = 'translateY(0)';
-    }
-  });
-}, { threshold: 0.1 });
-
-// Will be applied after dashboard renders
-
-</script>
+
+            <!-- RIGHT COLUMN: Metrics & Insights -->
+            <div class="flex flex-col gap-6">
+                
+                <!-- Top Header & Overall Score -->
+                <div class="glass-panel p-8 flex flex-col md:flex-row items-center justify-between gap-8 relative overflow-hidden">
+                    <!-- Decor -->
+                    <div class="absolute -top-20 -right-20 w-64 h-64 bg-[var(--accent-main)] rounded-full blur-[100px] opacity-20 pointer-events-none"></div>
+
+                    <div class="flex-1 text-center md:text-left z-10">
+                        <h2 class="text-3xl font-bold tracking-tight mb-2">Facial Beauty Report</h2>
+                        <p class="text-[var(--text-sec)]">AI-powered comprehensive structural analysis</p>
+                        <div class="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)]">
+                            <div class="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_8px_#4ade80] animate-pulse"></div>
+                            <span class="text-sm font-medium" id="val-tier">Analysis Complete</span>
+                        </div>
+                    </div>
+
+                    <div class="relative w-32 h-32 flex-shrink-0 z-10">
+                        <svg viewBox="0 0 36 36" class="circular-chart w-full h-full">
+                            <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                            <path class="circle" id="score-circle" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span class="text-3xl font-bold" id="val-overall">0.0</span>
+                            <span class="text-[10px] text-[var(--text-sec)] uppercase tracking-wider">/ 10</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Metrics Grid -->
+                <div class="glass-panel p-8">
+                    <h3 class="text-lg font-semibold mb-6 flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-5 h-5 text-[var(--accent-main)]"></i> Detailed Metrics
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6" id="metrics-container">
+                        <!-- Metric Bars Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Insights Section -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Strengths -->
+                    <div class="glass-panel p-6">
+                        <div class="flex items-center gap-2 mb-4 text-[var(--success)]">
+                            <i data-lucide="trending-up" class="w-5 h-5"></i>
+                            <h4 class="font-semibold">Strengths</h4>
+                        </div>
+                        <ul class="text-sm text-[var(--text-sec)] space-y-3" id="list-strengths">
+                            <!-- Injected -->
+                        </ul>
+                    </div>
+
+                    <!-- Areas for Improvement -->
+                    <div class="glass-panel p-6">
+                        <div class="flex items-center gap-2 mb-4 text-[var(--warning)]">
+                            <i data-lucide="target" class="w-5 h-5"></i>
+                            <h4 class="font-semibold">Variances</h4>
+                        </div>
+                        <ul class="text-sm text-[var(--text-sec)] space-y-3" id="list-weaknesses">
+                            <!-- Injected -->
+                        </ul>
+                    </div>
+
+                    <!-- Tips -->
+                    <div class="glass-panel p-6">
+                        <div class="flex items-center gap-2 mb-4 text-[var(--accent-sec)]">
+                            <i data-lucide="sparkles" class="w-5 h-5"></i>
+                            <h4 class="font-semibold">Styling Tips</h4>
+                        </div>
+                        <ul class="text-sm text-[var(--text-sec)] space-y-3" id="list-tips">
+                            <!-- Injected -->
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center mt-4 pb-8">
+                     <button id="reset-btn" class="text-[var(--text-sec)] hover:text-[var(--text-main)] text-sm underline underline-offset-4 transition-colors">
+                        Analyze Another Photo
+                     </button>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // --- 1. INITIALIZATION & SETUP ---
+        lucide.createIcons();
+
+        // Elements
+        const themeBtn = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+        const fileInput = document.getElementById('file-input');
+        const dropZone = document.getElementById('drop-zone');
+        const uploadSection = document.getElementById('upload-section');
+        const dashboardSection = document.getElementById('dashboard-section');
+        const analyzingOverlay = document.getElementById('analyzing-overlay');
+        const previewMini = document.getElementById('preview-mini');
+        const downloadBtn = document.getElementById('download-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        // Theme Handling
+        let isDark = true;
+        themeBtn.addEventListener('click', () => {
+            isDark = !isDark;
+            document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            themeIcon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+            lucide.createIcons();
+            updateThreeColors();
+        });
+
+        // --- 2. THREE.JS FLUID BACKGROUND ---
+        const canvas = document.getElementById('bg-canvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        // Create soft particles (orbs)
+        const particles = [];
+        const particleCount = window.innerWidth < 768 ? 4 : 8; // Fewer on mobile
+        
+        // Custom blur texture for orbs
+        const createSoftTexture = () => {
+            const size = 128;
+            const canvasObj = document.createElement('canvas');
+            canvasObj.width = size;
+            canvasObj.height = size;
+            const context = canvasObj.getContext('2d');
+            const gradient = context.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+            gradient.addColorStop(0, 'rgba(255,255,255,1)');
+            gradient.addColorStop(0.2, 'rgba(255,255,255,0.8)');
+            gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, size, size);
+            return new THREE.CanvasTexture(canvasObj);
+        };
+        const softTexture = createSoftTexture();
+
+        // Colors
+        const darkColors = [0x4F8CFF, 0x1A3A8A, 0x7AA2FF, 0x06113C];
+        const lightColors = [0x93C5FD, 0xBFDBFE, 0x60A5FA, 0xE0E7FF];
+
+        const materialParams = {
+            map: softTexture,
+            transparent: true,
+            opacity: 0.4,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        };
+
+        for (let i = 0; i < particleCount; i++) {
+            const material = new THREE.SpriteMaterial({ 
+                ...materialParams, 
+                color: darkColors[Math.floor(Math.random() * darkColors.length)] 
+            });
+            const sprite = new THREE.Sprite(material);
+            
+            // Random positions
+            sprite.position.x = (Math.random() - 0.5) * 20;
+            sprite.position.y = (Math.random() - 0.5) * 20;
+            sprite.position.z = (Math.random() - 0.5) * 10 - 10;
+            
+            // Random sizes
+            const scale = Math.random() * 15 + 10;
+            sprite.scale.set(scale, scale, 1);
+            
+            // Velocity
+            sprite.userData = {
+                vx: (Math.random() - 0.5) * 0.02,
+                vy: (Math.random() - 0.5) * 0.02,
+                baseX: sprite.position.x,
+                baseY: sprite.position.y,
+                phase: Math.random() * Math.PI * 2
+            };
+            
+            particles.push(sprite);
+            scene.add(sprite);
+        }
+
+        camera.position.z = 5;
+
+        // Mouse Parallax
+        let mouseX = 0;
+        let mouseY = 0;
+        let targetX = 0;
+        let targetY = 0;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX - window.innerWidth / 2) * 0.005;
+            mouseY = (e.clientY - window.innerHeight / 2) * 0.005;
+        });
+
+        const updateThreeColors = () => {
+            const colors = isDark ? darkColors : lightColors;
+            const blend = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+            particles.forEach((p) => {
+                p.material.color.setHex(colors[Math.floor(Math.random() * colors.length)]);
+                p.material.blending = blend;
+                p.material.opacity = isDark ? 0.4 : 0.6;
+            });
+        };
+
+        const clock = new THREE.Clock();
+
+        function animateBg() {
+            requestAnimationFrame(animateBg);
+            const time = clock.getElapsedTime();
+
+            targetX = mouseX * 2;
+            targetY = mouseY * 2;
+            
+            camera.position.x += (targetX - camera.position.x) * 0.02;
+            camera.position.y += (-targetY - camera.position.y) * 0.02;
+            camera.lookAt(scene.position);
+
+            particles.forEach((p, i) => {
+                // Flowing motion
+                p.position.x = p.userData.baseX + Math.sin(time * 0.2 + p.userData.phase) * 3;
+                p.position.y = p.userData.baseY + Math.cos(time * 0.3 + p.userData.phase) * 2;
+            });
+
+            renderer.render(scene, camera);
+        }
+        animateBg();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- 3. UPLOAD LOGIC ---
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            let dt = e.dataTransfer;
+            let files = dt.files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', function() {
+            handleFiles(this.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0];
+            if (!file.type.startsWith('image/')) return;
+
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onloadend = function() {
+                const imgData = reader.result;
+                previewMini.src = imgData;
+                document.getElementById('report-image').src = imgData;
+                simulateAnalysis();
+            }
+        }
+
+        // --- 4. DATA SIMULATION & AI LOGIC ---
+        const dataPool = {
+            shapes: [
+                { name: 'Oval', path: 'M 50 5 C 20 5, 15 45, 25 70 C 35 90, 45 95, 50 95 C 55 95, 65 90, 75 70 C 85 45, 80 5, 50 5 Z' },
+                { name: 'Square', path: 'M 25 10 L 75 10 C 85 10, 85 50, 80 80 L 60 95 L 40 95 L 20 80 C 15 50, 15 10, 25 10 Z' },
+                { name: 'Diamond', path: 'M 50 10 L 80 40 L 65 85 L 50 95 L 35 85 L 20 40 Z' },
+                { name: 'Heart', path: 'M 50 20 C 50 20, 20 -10, 10 30 C 0 70, 50 95, 50 95 C 50 95, 100 70, 90 30 C 80 -10, 50 20, 50 20 Z' }
+            ],
+            genders: ['Male', 'Female'],
+            metrics: ['Symmetry', 'Proportions', 'Bone Structure', 'Skin Quality', 'Eyes', 'Eyebrows', 'Nose', 'Lips', 'Jawline', 'Harmony'],
+            strengths: {
+                Male: ["Strong jawline definition", "Excellent brow ridge projection", "Balanced mid-face proportions", "Symmetrical eye placement"],
+                Female: ["High cheekbone placement", "Harmonious facial thirds", "Smooth skin texture", "Ideal lip volume ratio"]
+            },
+            weaknesses: {
+                Male: ["Slight lower face asymmetry", "Minor skin texture variations", "Under-eye hydration needed"],
+                Female: ["Slight brow arch asymmetry", "Minor nasal bridge deviation", "Skin hydration recommended"]
+            },
+            tips: {
+                Male: ["Textured crop haircut to balance shape", "Maintain sharp beard neckline", "Daily SPF moisturizer"],
+                Female: ["Face-framing layers to soften jaw", "Highlighter on upper cheekbones", "Hyaluronic acid serum"]
+            }
+        };
+
+        function generateRandomData() {
+            const gender = Math.random() > 0.5 ? 'Male' : 'Female';
+            const age = Math.floor(Math.random() * (35 - 18 + 1) + 18);
+            const shape = dataPool.shapes[Math.floor(Math.random() * dataPool.shapes.length)];
+            
+            // Generate scores heavily weighted towards 6.5 - 9.5 for "good" results
+            const metricScores = dataPool.metrics.map(name => {
+                const base = 6.5;
+                const variance = Math.random() * 3;
+                return { name, value: (base + variance).toFixed(1) };
+            });
+
+            // Calculate overall average
+            const sum = metricScores.reduce((acc, curr) => acc + parseFloat(curr.value), 0);
+            const overall = (sum / metricScores.length).toFixed(1);
+            
+            // Tier label
+            let tier = "Average";
+            if(overall >= 9) tier = "Exceptional";
+            else if(overall >= 8) tier = "Very Attractive";
+            else if(overall >= 7) tier = "Attractive";
+
+            // Randomize insights
+            const shuffle = (arr) => arr.sort(() => 0.5 - Math.random());
+            
+            return {
+                id: Math.random().toString(36).substr(2, 9).toUpperCase(),
+                gender, age, shape, metricScores, overall, tier,
+                strengths: shuffle([...dataPool.strengths[gender]]).slice(0, 3),
+                weaknesses: shuffle([...dataPool.weaknesses[gender]]).slice(0, 2),
+                tips: shuffle([...dataPool.tips[gender]]).slice(0, 3)
+            };
+        }
+
+        function simulateAnalysis() {
+            analyzingOverlay.classList.remove('hidden');
+            // Small delay to allow display to apply before opacity transition
+            setTimeout(() => { analyzingOverlay.classList.remove('opacity-0'); }, 10);
+
+            const texts = ["Mapping structural proportions...", "Analyzing symmetry...", "Calculating golden ratio...", "Finalizing report..."];
+            let step = 0;
+            const textInterval = setInterval(() => {
+                step++;
+                if(step < texts.length) {
+                    document.getElementById('loading-text').innerText = texts[step];
+                }
+            }, 800);
+
+            setTimeout(() => {
+                clearInterval(textInterval);
+                const data = generateRandomData();
+                populateDashboard(data);
+                showDashboard();
+            }, 3500);
+        }
+
+        function populateDashboard(data) {
+            document.getElementById('scan-id').innerText = `SCAN ID: #${data.id}`;
+            document.getElementById('val-age').innerText = data.age;
+            document.getElementById('val-gender').innerText = data.gender;
+            document.getElementById('val-shape').innerText = data.shape.name;
+            document.getElementById('face-shape-path').setAttribute('d', data.shape.path);
+            document.getElementById('val-tier').innerText = data.tier;
+            
+            // Store target overall score for GSAP
+            document.getElementById('val-overall').dataset.target = data.overall;
+
+            // Metrics Generation
+            const metricsContainer = document.getElementById('metrics-container');
+            metricsContainer.innerHTML = '';
+            data.metricScores.forEach(metric => {
+                const percent = (parseFloat(metric.value) / 10) * 100;
+                const el = document.createElement('div');
+                el.className = 'glass-card p-3 gs-metric';
+                el.innerHTML = `
+                    <div class="flex justify-between items-end mb-2">
+                        <span class="text-sm font-medium text-[var(--text-main)]">${metric.name}</span>
+                        <span class="text-xs font-bold text-gradient">${metric.value}</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" data-width="${percent}%"></div>
+                    </div>
+                `;
+                metricsContainer.appendChild(el);
+            });
+
+            // Lists
+            const createList = (items, id) => {
+                document.getElementById(id).innerHTML = items.map(i => `
+                    <li class="flex items-start gap-2">
+                        <div class="w-1.5 h-1.5 rounded-full bg-current mt-1.5 opacity-70 flex-shrink-0"></div>
+                        <span>${i}</span>
+                    </li>
+                `).join('');
+            };
+            createList(data.strengths, 'list-strengths');
+            createList(data.weaknesses, 'list-weaknesses');
+            createList(data.tips, 'list-tips');
+        }
+
+        // --- 5. ANIMATIONS & TRANSITIONS (GSAP) ---
+        function showDashboard() {
+            // Hide upload
+            gsap.to(uploadSection, { opacity: 0, y: -20, duration: 0.5, onComplete: () => {
+                uploadSection.classList.add('hidden');
+                analyzingOverlay.classList.add('hidden');
+                analyzingOverlay.classList.add('opacity-0');
+                
+                // Show dashboard
+                dashboardSection.classList.remove('hidden');
+                downloadBtn.classList.remove('hidden');
+                
+                // Initial state for children
+                const children = dashboardSection.querySelectorAll('.glass-panel');
+                gsap.set(children, { y: 40, opacity: 0 });
+                gsap.set(dashboardSection, { autoAlpha: 1 });
+
+                // Stagger animate panels
+                gsap.to(children, {
+                    y: 0,
+                    opacity: 1,
+                    duration: 0.8,
+                    stagger: 0.1,
+                    ease: "power3.out",
+                    onComplete: animateDetails
+                });
+            }});
+        }
+
+        function animateDetails() {
+            // Animate progress bars
+            const bars = document.querySelectorAll('.progress-fill');
+            bars.forEach(bar => {
+                gsap.to(bar, {
+                    width: bar.dataset.width,
+                    duration: 1.5,
+                    ease: "power2.out",
+                    delay: Math.random() * 0.3
+                });
+            });
+
+            // Animate Score Counter
+            const scoreEl = document.getElementById('val-overall');
+            const targetScore = parseFloat(scoreEl.dataset.target);
+            const counter = { val: 0 };
+            
+            gsap.to(counter, {
+                val: targetScore,
+                duration: 2,
+                ease: "power3.out",
+                onUpdate: () => {
+                    scoreEl.innerText = counter.val.toFixed(1);
+                }
+            });
+
+            // Animate SVG Circle
+            const circle = document.getElementById('score-circle');
+            const circumference = 100; // dasharray is 100
+            const offset = circumference - (targetScore / 10) * circumference;
+            gsap.to(circle, {
+                strokeDashoffset: offset,
+                duration: 2,
+                ease: "power3.out"
+            });
+        }
+
+        // --- 6. EXTRA FEATURES ---
+
+        // Reset
+        resetBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            gsap.to(dashboardSection, { opacity: 0, y: 20, duration: 0.4, onComplete: () => {
+                dashboardSection.classList.add('hidden');
+                downloadBtn.classList.add('hidden');
+                uploadSection.classList.remove('hidden');
+                gsap.to(uploadSection, { opacity: 1, y: 0, duration: 0.5 });
+                
+                // Reset states
+                const bars = document.querySelectorAll('.progress-fill');
+                gsap.set(bars, {width: "0%"});
+                gsap.set('#score-circle', {strokeDashoffset: 100});
+                document.getElementById('val-overall').innerText = "0.0";
+            }});
+        });
+
+        // Download Report (html2canvas)
+        downloadBtn.addEventListener('click', async () => {
+            const originalText = downloadBtn.innerHTML;
+            downloadBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Processing...`;
+            lucide.createIcons();
+            
+            // Add temporary solid background class to prevent html2canvas transparent issues with glass
+            dashboardSection.classList.add('export-mode');
+            
+            try {
+                // Short wait for layout adjustment
+                await new Promise(r => setTimeout(r, 100));
+                
+                const canvas = await html2canvas(dashboardSection, {
+                    scale: 2, // High res
+                    useCORS: true,
+                    backgroundColor: getComputedStyle(document.body).getPropertyValue('--bg-base'),
+                    logging: false
+                });
+
+                const link = document.createElement('a');
+                link.download = 'Aura_Facial_Report.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } catch (error) {
+                console.error("Export failed:", error);
+                alert("Could not export image. Please try again.");
+            } finally {
+                dashboardSection.classList.remove('export-mode');
+                downloadBtn.innerHTML = originalText;
+                lucide.createIcons();
+            }
+        });
+
+    </script>
 </body>
-  </html>
+</html>
